@@ -391,6 +391,10 @@ label textarea { resize: vertical; font-family: ui-monospace, monospace; font-si
   --theme-bg: #fff1f5; --theme-hero: linear-gradient(110deg, #803652, #984363 55%, #a95474);
   --theme-glow: #983b621f; --theme-art: hue-rotate(70deg) saturate(.83);
 }
+[data-workspace-theme="pink"] {
+  --theme-bg: #fce6f3; --theme-hero: linear-gradient(110deg, #831950, #9f2268 55%, #b02f79);
+  --theme-glow: #aa236b26; --theme-art: hue-rotate(60deg) saturate(1.2);
+}
 [data-workspace-theme="slate"] {
   --theme-bg: #eff3f8; --theme-hero: linear-gradient(110deg, #384560, #485a76 55%, #5a6c88);
   --theme-glow: #485a761f; --theme-art: hue-rotate(-40deg) saturate(.35);

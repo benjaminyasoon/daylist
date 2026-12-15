@@ -14,7 +14,7 @@ export type Mapping = {
   listId: number | null; routes: { project: string; listId: number }[];
 }
 export const workspaceThemes = [
-  ['lavender', 'Lavender'], ['ocean', 'Ocean'], ['mint', 'Mint'], ['rose', 'Rose'], ['slate', 'Slate']
+  ['lavender', 'Lavender'], ['ocean', 'Ocean'], ['mint', 'Mint'], ['rose', 'Rose'], ['pink', 'Pink'], ['slate', 'Slate']
 ] as const
 export type WorkspaceTheme = typeof workspaceThemes[number][0]
 export const defaultWorkspaceTheme: WorkspaceTheme = 'lavender'
