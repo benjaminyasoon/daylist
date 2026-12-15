@@ -1,0 +1,15 @@
+{
+  "id": "/",
+  "name": "Daylist",
+  "short_name": "Daylist",
+  "description": "Personal tasks and Jira imports",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#faf9fd",
+  "theme_color": "#faf9fd",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}
