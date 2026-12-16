@@ -1,7 +1,23 @@
 import { useState } from 'react'
 import { Bold, ExternalLink, Italic, Link2, List, ListOrdered, Underline } from 'lucide-react'
-import { EditorContent, useEditor, useEditorState } from '@tiptap/react'
+import { EditorContent, Mark, useEditor, useEditorState } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
+import { noteColorPattern } from '../model.ts'
+
+const NotesTextColor = Mark.create({
+  name: 'notesTextColor',
+  addAttributes() { return { color: { default: null, rendered: false } } },
+  parseHTML() {
+    return [{
+      tag: 'span[style]',
+      getAttrs: node => noteColorPattern.test(node.style.color) ? { color: node.style.color } : false
+    }]
+  },
+  renderHTML({ mark }) {
+    const color = mark.attrs.color
+    return ['span', noteColorPattern.test(color) ? { style: 'color:' + color } : {}, 0]
+  }
+})
 
 const escape = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 function httpLink(value: string) {
@@ -39,7 +55,7 @@ export function NotesEditor({ text, html, change, readOnly = false }: { text: st
     extensions: [StarterKit.configure({
       heading: false, horizontalRule: false,
       link: { openOnClick: false, autolink: true, linkOnPaste: true, defaultProtocol: 'https' }
-    })],
+    }), NotesTextColor],
     editorProps: { attributes: { role: 'textbox', 'aria-label': 'Notes', 'aria-multiline': 'true', 'data-placeholder': 'Write a note or paste an issue link…' } },
     onUpdate: ({ editor }) => {
       const html = editor.isEmpty ? '' : editor.getHTML()

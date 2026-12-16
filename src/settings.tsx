@@ -96,9 +96,13 @@ function WebhookEditor({ hook, origin, lists, createList, updateHook, removeHook
           <p className="hint" id="webhook-destination-help">Select where new tasks from this webhook go.</p>
         </div>
         {personalJiraFields.map(([key, label]) => <label key={key}>{label}<input value={mapping[key]} required={key === 'titlePath'} onChange={e => update({ [key]: e.target.value })} placeholder="issue.fields.customfield_12345" list={key === 'notesPath' ? 'jira-notes-fields' : undefined}/></label>)}
-        <datalist id="jira-notes-fields"><option value="issue.fields.description">Issue description</option><option value="issue.url">Issue link</option></datalist>
+        <datalist id="jira-notes-fields"><option value="issue.fields.description">Issue description</option>
+          <option value="issue.renderedFields.description">Rendered description (HTML)</option><option value="issue.url">Issue link</option></datalist>
       </div>
       <label className="inline-check"><input type="checkbox" checked={mapping.prefix} onChange={e => update({ prefix: e.target.checked })}/>Prefix the task title with the issue key</label>
+      <label className="inline-check"><input type="checkbox" checked={mapping.allowDuplicates}
+        onChange={e => update({ allowDuplicates: e.target.checked })}/>Allow duplicate issues</label>
+      <p className="hint">Create a new task each time Jira sends an issue to this webhook.</p>
       <details className="sample-payload">
         <summary>Sample webhook payload</summary>
         <label className="payload-label"><textarea aria-label="Sample webhook payload" spellCheck={false} rows={10} value={payload} onChange={e => { setPayload(e.target.value); setPreview(undefined) }}/></label>

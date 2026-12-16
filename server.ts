@@ -7,7 +7,7 @@ import { parseArgs } from 'node:util'
 import sanitizeHtml from 'sanitize-html'
 import { convert as htmlToText } from 'html-to-text'
 import { httpUrl, jiraBrowseUrl, jiraIssueIdentity, jiraNotes, stringValue as asString } from './jira.ts'
-import { completionSounds, defaultCompletionSound, defaultPersonalJiraMapping, defaultWorkspaceTheme, workspaceThemes, passwordRequirements, personalJiraFields, personalWebhookPath, initialMapping, localDate, tones, webhookPath, type List, type Mapping, type OrderMove, type PersonalJiraMapping, type Step, type Task, type User } from './model.ts'
+import { completionSounds, defaultCompletionSound, defaultPersonalJiraMapping, defaultWorkspaceTheme, workspaceThemes, noteColorPattern, passwordRequirements, personalJiraFields, personalWebhookPath, initialMapping, localDate, tones, webhookPath, type List, type Mapping, type OrderMove, type PersonalJiraMapping, type Step, type Task, type User } from './model.ts'
 
 const { values } = parseArgs({
   strict: false,
@@ -172,17 +172,23 @@ function optionalIssueKey(value: unknown) {
   if (typeof value !== 'string' || value.length > 80) fail(400, 'The Jira issue key can contain up to 80 characters.')
   return value.trim() || null
 }
+function formattedNotes(input: string) {
+  const html = sanitizeHtml(input, {
+    allowedTags: ['p', 'br', 'strong', 'b', 'em', 'i', 'u', 's', 'span', 'ul', 'ol', 'li', 'a', 'blockquote', 'code', 'pre'],
+    allowedAttributes: { a: ['href'], span: ['style'] },
+    allowedStyles: { span: { color: [noteColorPattern] } },
+    allowedSchemes: ['http', 'https'], allowProtocolRelative: false,
+    exclusiveFilter: frame => frame.tag === 'a' && !httpUrl(frame.attribs.href ?? '') ? 'excludeTag' : false
+  })
+  const plain = htmlToText(html, { wordwrap: false, selectors: [{ selector: 'a', options: { ignoreHref: true } }] })
+  return { plain, html: plain ? html : null }
+}
 function taskNotes(input: Record<string, unknown>) {
   if (Object.hasOwn(input, 'notesHtml')) {
     if (typeof input.notesHtml !== 'string' || input.notesHtml.length > 60000) fail(400, 'Formatted notes are too long.')
-    const html = sanitizeHtml(input.notesHtml, {
-      allowedTags: ['p', 'br', 'strong', 'b', 'em', 'i', 'u', 's', 'ul', 'ol', 'li', 'a', 'blockquote', 'code', 'pre'],
-      allowedAttributes: { a: ['href'] }, allowedSchemes: ['http', 'https'], allowProtocolRelative: false,
-      exclusiveFilter: frame => frame.tag === 'a' && !/^https?:\/\//i.test(frame.attribs.href ?? '') ? 'excludeTag' : false
-    })
-    const plain = htmlToText(html, { wordwrap: false, selectors: [{ selector: 'a', options: { ignoreHref: true } }] })
-    if (plain.length > 10000) fail(400, 'Notes can contain up to 10,000 characters.')
-    return { plain, html: plain ? html : null }
+    const notes = formattedNotes(input.notesHtml)
+    if (notes.plain.length > 10000) fail(400, 'Notes can contain up to 10,000 characters.')
+    return notes
   }
   if (!Object.hasOwn(input, 'notes')) return undefined
   if (typeof input.notes !== 'string' || input.notes.length > 10000) fail(400, 'Notes can contain up to 10,000 characters.')
@@ -301,8 +307,7 @@ function mapIssueFields(payload: unknown, mapping: Pick<PersonalJiraMapping, 'ti
   return { title, jiraKey, jiraUrl: url?.href ?? null }
 }
 
-function mapTask(payload: unknown, mapping: Mapping) {
-  const issueId = identifyIssue(payload, mapping)
+function mapTask(payload: unknown, mapping: Mapping, issueId: string | null = identifyIssue(payload, mapping)) {
   const fields = mapIssueFields(payload, mapping)
   const due = dateValue(mappingValue(payload, mapping.duePath))
   const assignee = asString(mappingValue(payload, mapping.assigneePath)).toLowerCase()
@@ -320,10 +325,10 @@ function getPersonalJira(userId: number) {
   return db.prepare('SELECT * FROM personal_jira WHERE userId=? AND deleted=0 ORDER BY id LIMIT 1').get(userId) as PersonalJira | undefined
 }
 function personalMapping(settings?: PersonalJira): PersonalJiraMapping {
-  return settings?.mapping ? JSON.parse(settings.mapping) : defaultPersonalJiraMapping
+  return settings?.mapping ? { ...defaultPersonalJiraMapping, ...JSON.parse(settings.mapping) } : defaultPersonalJiraMapping
 }
 function checkedPersonalMapping(owner: number, input: Record<string, unknown>): PersonalJiraMapping {
-  const mapping = { ...defaultPersonalJiraMapping, prefix: input.prefix === true, listId: null as number | null }
+  const mapping = { ...defaultPersonalJiraMapping, prefix: input.prefix === true, allowDuplicates: input.allowDuplicates === true }
   for (const [field] of personalJiraFields) {
     const path = typeof input[field] === 'string' ? input[field].trim() : ''
     if ((!path && field === 'titlePath') || (path && (path.length > 200 || !/^[\w-]+(\.[\w-]+)*$/.test(path)))) {
@@ -344,10 +349,12 @@ function mapPersonalTask(payload: unknown, mapping: PersonalJiraMapping, owner: 
     ? (typeof date === 'string' ? date.slice(0, 10) : parsed.toISOString().slice(0, 10))
     : date)
   const rawNotes = mappingValue(payload, mapping.notesPath)
-  const notes = jiraNotes(mapping.notesPath === 'issue.url' && !rawNotes ? issueUrl?.href : rawNotes)
-  if (notes === null) fail(400, 'Map Notes to text or a Jira rich-text description.')
+  const importedNotes = jiraNotes(mapping.notesPath === 'issue.url' && !rawNotes ? issueUrl?.href : rawNotes)
+  if (importedNotes === null) fail(400, 'Map Notes to text or a Jira rich-text description.')
+  const notes = 'html' in importedNotes ? formattedNotes(importedNotes.html) : { plain: importedNotes.plain, html: null }
   const list = ownedList(mapping.listId ?? inbox(owner), owner)
-  return { ...fields, due, notes, listId: list.id, list: list.name }
+  return { ...fields, due, notes: notes.plain.slice(0, 10000), notesHtml: notes.plain.length <= 10000 ? notes.html : null,
+    listId: list.id, list: list.name }
 }
 function webhookDetails(settings: PersonalJira) {
   return {
@@ -410,17 +417,19 @@ app.post(personalWebhookPath + '/:secret', (req, res, next) => {
     const result = transaction(() => {
       const settings = personalWebhookSettings(secret)
       const owner = settings.userId
+      const mapping = personalMapping(settings)
+      const allowDuplicates = mapping.allowDuplicates || req.query.allowDuplicate === '1'
       const issueId = jiraIssueIdentity(req.body)
-      const previous = issueId ? db.prepare('SELECT taskId FROM personal_jira_imports WHERE webhookId=? AND issueId=?')
+      const previous = issueId && !allowDuplicates ? db.prepare('SELECT taskId FROM personal_jira_imports WHERE webhookId=? AND issueId=?')
         .get(settings.id, issueId) as { taskId: number | null } | undefined : undefined
       if (previous) {
         record.run(received, 'Duplicate delivery', secret)
         return { id: previous.taskId, created: false }
       }
-      const task = mapPersonalTask(req.body, personalMapping(settings), owner)
+      const task = mapPersonalTask(req.body, mapping, owner)
       const id = addTask(task.listId, task.title, task.due, task.jiraKey, task.jiraUrl)
-      writeNotes(id, { plain: task.notes, html: null })
-      if (issueId) db.prepare('INSERT INTO personal_jira_imports VALUES(?,?,?)').run(settings.id, issueId, id)
+      writeNotes(id, { plain: task.notes, html: task.notesHtml })
+      if (issueId) db.prepare('INSERT INTO personal_jira_imports VALUES(?,?,?) ON CONFLICT DO NOTHING').run(settings.id, issueId, id)
       record.run(received, 'Task created', secret)
       return { id, created: true }
     })
@@ -819,16 +828,21 @@ app.post(webhookPath, (req, res) => {
   const received = new Date().toISOString()
   try {
     const mapping = getMapping()
-    const issueId = identifyIssue(req.body, mapping)
+    const allowDuplicate = req.query.allowDuplicate === '1'
+    const issueId = allowDuplicate
+      ? asString(mappingValue(req.body, mapping.idPath)).slice(0, 150) || null
+      : identifyIssue(req.body, mapping)
     const result = transaction(() => {
-      const previous = db.prepare('SELECT taskId FROM jira_imports WHERE issueId=?').get(issueId) as { taskId: number | null } | undefined
+      const previous = issueId && !allowDuplicate
+        ? db.prepare('SELECT taskId FROM jira_imports WHERE issueId=?').get(issueId) as { taskId: number | null } | undefined
+        : undefined
       if (previous) {
         recordDelivery.run(received, 'Duplicate delivery')
         return { id: previous.taskId, created: false }
       }
-      const task = mapTask(req.body, mapping)
+      const task = mapTask(req.body, mapping, issueId)
       const id = addTask(task.listId, task.title, task.due, task.jiraKey, task.jiraUrl)
-      db.prepare('INSERT INTO jira_imports VALUES(?,?)').run(issueId, id)
+      if (issueId) db.prepare('INSERT INTO jira_imports VALUES(?,?) ON CONFLICT DO NOTHING').run(issueId, id)
       recordDelivery.run(received, 'Task created')
       return { id, created: true }
     })

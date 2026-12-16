@@ -37,14 +37,18 @@ export function localDate(date = new Date()) {
 }
 
 export const personalWebhookPath = '/api/integrations/jira/personal'
-export type PersonalJiraMapping = Pick<Mapping, 'titlePath' | 'duePath' | 'keyPath' | 'urlPath' | 'listId' | 'prefix'> & { notesPath: string }
+export type PersonalJiraMapping = Pick<Mapping, 'titlePath' | 'duePath' | 'keyPath' | 'urlPath' | 'listId' | 'prefix'> & {
+  notesPath: string
+  allowDuplicates: boolean
+}
+export const noteColorPattern = /^(?:#[0-9a-f]{3}(?:[0-9a-f]{3})?|rgb\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}\s*\))$/i
 export const personalJiraFields = [
   ['titlePath', 'Task title'], ['duePath', 'Due date'], ['keyPath', 'Issue key'],
   ['urlPath', 'Issue link'], ['notesPath', 'Notes']
 ] as const
 export const defaultPersonalJiraMapping: PersonalJiraMapping = {
   titlePath: 'issue.fields.summary', duePath: 'issue.fields.duedate', keyPath: 'issue.key',
-  urlPath: 'issue.url', notesPath: 'issue.fields.description', listId: null, prefix: false
+  urlPath: 'issue.url', notesPath: 'issue.fields.description', listId: null, prefix: false, allowDuplicates: false
 }
 
 export type PersonalWebhook = {
